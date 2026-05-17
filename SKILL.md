@@ -70,6 +70,24 @@ The scanner flags common patterns in Python, JavaScript, TypeScript, JSX/TSX, Ja
 
 If the scanner reports nothing, still inspect known hot paths manually. Rendering churn, database query patterns, and framework lifecycle issues often require repository-specific context.
 
+## Codex dispatch (large codebases)
+
+For large codebases where you want the whole scanner-plus-context-reading-plus-report-synthesis flow done by Codex (saves orchestrator tokens), use:
+
+```bash
+scripts/run_via_codex.sh /path/to/target/repo
+scripts/run_via_codex.sh /path/to/target/repo --max-findings 50
+```
+
+The wrapper builds a `reviewer`-mode task packet, dispatches via the local `codex-dispatch` skill, and the report lands at `<target>/.codex-dispatch/runs/<id>/result.md`. The target repo is never written to (read-only contract).
+
+When to use the wrapper vs running the scanner directly:
+
+- **Direct scanner** — small codebase, you want raw JSON/markdown findings to inspect yourself, or you only need a hotspot list.
+- **Codex dispatch** — large codebase, many findings, you want a curated report with file context already inlined.
+
+Requires `codex-dispatch` skill installed. Override the dispatch script path with `CODEX_DISPATCH_SCRIPT` or `CLAUDE_SKILLS_DIR` env vars if your install differs from `$HOME/.claude/skills/codex-dispatch/`.
+
 ## Optimization Safety Checklist
 
 Before editing:
@@ -86,6 +104,23 @@ After editing:
 - Run the narrow test first, then the broadest relevant test/build command.
 - Compare before/after benchmark numbers when a benchmark exists or was added.
 - Keep the patch localized. Avoid formatting churn in unrelated files.
+
+## Cross-reference: deepening + optimization together
+
+If a flagged hotspot lives inside a module whose interface is nearly as complex as its implementation (the "shallow module" pattern), do NOT fix it in isolation. Surface the candidate as a deepening opportunity first — the right fix is often "merge the shallow modules into a deeper one and apply the optimization at the new interface."
+
+When this applies:
+
+- Hotspot is in a module that exists only to pass data through (deletion test: would removing it concentrate complexity at N callers, or just move it?).
+- Multiple thin modules share the same data shape and call each other in a chain.
+- Tests for the module exist only because the module exists, not because the behavior is meaningfully testable through that interface.
+
+When it does NOT apply:
+
+- Hotspot is inside a single function with a small, clear interface — just fix it.
+- Hotspot is in third-party code or a generated file — skip the deepening question.
+
+If applicable, suggest the user invoke `improve-codebase-architecture` BEFORE accepting any patch from this skill.
 
 ## References
 
